@@ -1,0 +1,573 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>findS｜繁體中文 → 大陸拼音首字母搜尋工具</title>
+    
+    <!-- 載入 Tailwind CSS 用於快速建構現代化響應式介面 -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- 載入 Google Fonts (Inter 與 思源黑體 Noto Sans TC) 提升繁體中文閱讀質感 -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet">
+
+    <!-- 載入核心函式庫：OpenCC-js (繁體轉大陸簡體) -->
+    <script src="https://cdn.jsdelivr.net/npm/opencc-js@1.0.5/dist/umd/full.js"></script>
+    <!-- 載入核心函式庫：pinyin-pro (簡體轉大陸標準拼音) -->
+    <script src="https://unpkg.com/pinyin-pro@3.26.0/dist/index.js"></script>
+
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['"Inter"', '"Noto Sans TC"', 'sans-serif'],
+                    }
+                }
+            }
+        }
+    </script>
+</head>
+<body class="bg-slate-50 text-slate-800 min-h-screen flex flex-col selection:bg-indigo-100 selection:text-indigo-700">
+
+    <!-- 頂部導覽與標題區 -->
+    <header class="w-full bg-white/80 backdrop-blur-md border-b border-slate-200/80 sticky top-0 z-20">
+        <div class="max-w-3xl mx-auto px-4 sm:px-6 py-4 flex items-center justify-between">
+            <div class="flex items-center gap-3">
+                <!-- findS 品牌圖示 -->
+                <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-indigo-600 to-violet-600 flex items-center justify-center text-white font-extrabold text-xl shadow-md shadow-indigo-200">
+                    S
+                </div>
+                <div>
+                    <h1 class="text-xl sm:text-2xl font-extrabold tracking-tight text-slate-900 flex items-center gap-2">
+                        findS
+                        <span class="text-xs font-semibold px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-600 border border-indigo-100">
+                            影視搜尋神器
+                        </span>
+                    </h1>
+                    <p class="text-xs sm:text-sm text-slate-500 font-medium">
+                        繁體中文 → 大陸拼音首字母搜尋工具
+                    </p>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- 主要內容區 -->
+    <main class="flex-1 w-full max-w-3xl mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-6">
+
+        <!-- 系統載入與離線錯誤提示區 -->
+        <div id="status-banner" class="rounded-2xl p-4 bg-indigo-50 border border-indigo-100 text-indigo-700 flex items-center gap-3 text-sm font-medium transition-all">
+            <svg class="animate-spin h-5 w-5 text-indigo-600 shrink-0" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+            </svg>
+            <span id="status-text">正在載入繁簡轉換與拼音字典引擎...</span>
+        </div>
+
+        <!-- 輸入卡片 -->
+        <section class="bg-white rounded-3xl shadow-sm border border-slate-200/80 p-5 sm:p-6 space-y-4">
+            <div class="flex items-center justify-between">
+                <label for="input-text" class="text-sm font-bold text-slate-700 flex items-center gap-2">
+                    <span class="w-2 h-2 rounded-full bg-indigo-500"></span>
+                    輸入繁體中文
+                </label>
+                <button 
+                    id="clear-btn" 
+                    type="button"
+                    class="hidden text-xs font-semibold text-slate-400 hover:text-rose-500 transition-colors px-2.5 py-1 rounded-lg hover:bg-rose-50 flex items-center gap-1"
+                >
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path>
+                    </svg>
+                    清除文字
+                </button>
+            </div>
+
+            <!-- 輸入框 -->
+            <div class="relative">
+                <textarea 
+                    id="input-text" 
+                    rows="3" 
+                    placeholder="輸入想搜尋的劇名或文字，例如：你好、慶餘年2、甄嬛傳..."
+                    class="w-full rounded-2xl bg-slate-50 border border-slate-200 focus:bg-white focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/10 outline-none p-4 text-base sm:text-lg text-slate-800 placeholder:text-slate-400 transition-all resize-none"
+                ></textarea>
+            </div>
+
+            <!-- 快速測試範例標籤 -->
+            <div class="flex flex-wrap items-center gap-2 pt-1">
+                <span class="text-xs font-medium text-slate-400 mr-1">試試看：</span>
+                <button type="button" class="example-chip px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-indigo-50 hover:text-indigo-600 text-slate-600 text-xs sm:text-sm font-medium transition-colors" data-text="你好">你好</button>
+                <button type="button" class="example-chip px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-indigo-50 hover:text-indigo-600 text-slate-600 text-xs sm:text-sm font-medium transition-colors" data-text="慶餘年2">慶餘年2</button>
+                <button type="button" class="example-chip px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-indigo-50 hover:text-indigo-600 text-slate-600 text-xs sm:text-sm font-medium transition-colors" data-text="甄嬛傳">甄嬛傳</button>
+                <button type="button" class="example-chip px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-indigo-50 hover:text-indigo-600 text-slate-600 text-xs sm:text-sm font-medium transition-colors" data-text="繁花">繁花</button>
+                <button type="button" class="example-chip px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-indigo-50 hover:text-indigo-600 text-slate-600 text-xs sm:text-sm font-medium transition-colors" data-text="進擊的巨人">進擊的巨人</button>
+                <button type="button" class="example-chip px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-indigo-50 hover:text-indigo-600 text-slate-600 text-xs sm:text-sm font-medium transition-colors" data-text="垃圾">垃圾</button>
+            </div>
+
+            <!-- 轉換選項開關列 -->
+            <div class="pt-3 border-t border-slate-100 flex flex-wrap gap-3 sm:gap-5">
+                <!-- 開關 1：大寫 / 小寫 -->
+                <label class="inline-flex items-center gap-2 cursor-pointer select-none group">
+                    <input type="checkbox" id="opt-uppercase" checked class="w-4 h-4 rounded text-indigo-600 focus:ring-indigo-500 border-slate-300 cursor-pointer">
+                    <span class="text-xs sm:text-sm font-medium text-slate-600 group-hover:text-slate-900">大寫輸出 (A-Z)</span>
+                </label>
+
+                <!-- 開關 2：保留數字與英文 -->
+                <label class="inline-flex items-center gap-2 cursor-pointer select-none group">
+                    <input type="checkbox" id="opt-keep-alnum" checked class="w-4 h-4 rounded text-indigo-600 focus:ring-indigo-500 border-slate-300 cursor-pointer">
+                    <span class="text-xs sm:text-sm font-medium text-slate-600 group-hover:text-slate-900">保留數字與英文</span>
+                </label>
+
+                <!-- 開關 3：轉換結果加空格 -->
+                <label class="inline-flex items-center gap-2 cursor-pointer select-none group">
+                    <input type="checkbox" id="opt-add-space" class="w-4 h-4 rounded text-indigo-600 focus:ring-indigo-500 border-slate-300 cursor-pointer">
+                    <span class="text-xs sm:text-sm font-medium text-slate-600 group-hover:text-slate-900">字母間加空格</span>
+                </label>
+            </div>
+        </section>
+
+        <!-- 轉換結果卡片 -->
+        <section class="bg-gradient-to-br from-slate-900 to-indigo-950 rounded-3xl shadow-lg shadow-indigo-950/10 p-5 sm:p-7 text-white space-y-6">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div class="space-y-1 flex-1 min-w-0">
+                    <span class="text-xs font-semibold uppercase tracking-wider text-indigo-300">
+                        拼音首字母結果
+                    </span>
+                    <div id="result-output" class="text-3xl sm:text-5xl font-black tracking-widest text-white break-all min-h-[3rem] flex items-center">
+                        <span class="text-slate-500 text-xl sm:text-2xl font-medium tracking-normal">等待輸入文字...</span>
+                    </div>
+                </div>
+
+                <!-- 一鍵複製按鈕 -->
+                <button 
+                    id="copy-btn" 
+                    type="button" 
+                    disabled
+                    class="shrink-0 px-5 py-3.5 rounded-2xl bg-indigo-500 hover:bg-indigo-400 active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed text-white font-bold text-sm sm:text-base shadow-md shadow-indigo-900/30 transition-all flex items-center justify-center gap-2"
+                >
+                    <svg id="copy-icon" class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"></path>
+                    </svg>
+                    <span id="copy-btn-text">複製結果</span>
+                </button>
+            </div>
+
+            <!-- 簡體與逐字拼音對照區 (有輸入時顯示) -->
+            <div id="breakdown-section" class="hidden pt-5 border-t border-white/10 space-y-4">
+                <!-- 對應簡體字 -->
+                <div class="flex flex-wrap items-center gap-2 text-sm">
+                    <span class="text-indigo-300 font-medium">對應大陸簡體：</span>
+                    <span id="simplified-output" class="px-3 py-1 rounded-lg bg-white/10 text-white font-medium tracking-wide"></span>
+                </div>
+
+                <!-- 逐字拼音對照 -->
+                <div class="space-y-2">
+                    <span class="text-xs font-medium text-indigo-300 block">逐字拼音對照（方便確認多音字）：</span>
+                    <div id="pinyin-pills" class="flex flex-wrap gap-2">
+                        <!-- 由 JavaScript 動態產生 -->
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- 最近搜尋紀錄區 -->
+        <section id="history-section" class="hidden bg-white rounded-3xl shadow-sm border border-slate-200/80 p-5 sm:p-6 space-y-4">
+            <div class="flex items-center justify-between">
+                <h2 class="text-sm font-bold text-slate-700 flex items-center gap-2">
+                    <svg class="w-4 h-4 text-indigo-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+                    </svg>
+                    最近轉換紀錄
+                </h2>
+                <button 
+                    id="clear-history-btn" 
+                    type="button"
+                    class="text-xs font-semibold text-slate-400 hover:text-rose-500 transition-colors px-2 py-1 rounded-lg hover:bg-rose-50"
+                >
+                    清除紀錄
+                </button>
+            </div>
+            <div id="history-list" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <!-- 由 JavaScript 動態產生 -->
+            </div>
+        </section>
+
+    </main>
+
+    <!-- 頁尾 -->
+    <footer class="w-full py-6 text-center text-xs text-slate-400">
+        <p>findS — 專為繁體中文使用者設計的拼音首字母轉換工具</p>
+    </footer>
+
+    <!-- 複製成功提示 Toast -->
+    <div id="toast" class="fixed bottom-6 left-1/2 -translate-x-1/2 translate-y-16 opacity-0 pointer-events-none transition-all duration-300 z-50 bg-slate-900 text-white px-5 py-3 rounded-2xl shadow-xl text-sm font-semibold flex items-center gap-2">
+        <svg class="w-4 h-4 text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"></path>
+        </svg>
+        <span id="toast-message">已複製到剪貼簿！</span>
+    </div>
+
+    <script>
+        /**
+         * findS 核心應用程式邏輯
+         * 1. 初始化 OpenCC (台灣繁體 -> 大陸簡體) 與 pinyin-pro (簡體 -> 拼音)
+         * 2. 即時監聽輸入框與選項變化，計算拼音首字母與逐字對照
+         * 3. 提供一鍵複製與 localStorage 歷史紀錄功能
+         */
+
+        // DOM 元素參考
+        const statusBanner = document.getElementById('status-banner');
+        const statusText = document.getElementById('status-text');
+        const inputText = document.getElementById('input-text');
+        const clearBtn = document.getElementById('clear-btn');
+        const optUppercase = document.getElementById('opt-uppercase');
+        const optKeepAlnum = document.getElementById('opt-keep-alnum');
+        const optAddSpace = document.getElementById('opt-add-space');
+        const resultOutput = document.getElementById('result-output');
+        const copyBtn = document.getElementById('copy-btn');
+        const copyBtnText = document.getElementById('copy-btn-text');
+        const breakdownSection = document.getElementById('breakdown-section');
+        const simplifiedOutput = document.getElementById('simplified-output');
+        const pinyinPills = document.getElementById('pinyin-pills');
+        const historySection = document.getElementById('history-section');
+        const historyList = document.getElementById('history-list');
+        const clearHistoryBtn = document.getElementById('clear-history-btn');
+        const toast = document.getElementById('toast');
+        const toastMessage = document.getElementById('toast-message');
+
+        // 應用程式狀態
+        let twToCnConverter = null;
+        let isEngineReady = false;
+        let currentResultString = '';
+        let historySaveTimer = null;
+        const HISTORY_KEY = 'finds_search_history_v1';
+        const MAX_HISTORY = 8;
+
+        /**
+         * 初始化轉換引擎 (OpenCC + pinyin-pro)
+         */
+        function initEngines() {
+            try {
+                // 檢查 CDN 函式庫是否成功載入
+                if (typeof OpenCC === 'undefined' || typeof pinyinPro === 'undefined') {
+                    throw new Error('無法載入外部字典函式庫，請檢查網路連線後重新整理頁面。');
+                }
+
+                // 建立 台灣繁體 (tw) 轉 大陸簡體 (cn) 轉換器
+                twToCnConverter = OpenCC.Converter({ from: 'tw', to: 'cn' });
+                isEngineReady = true;
+
+                // 隱藏載入提示橫幅
+                statusBanner.classList.add('hidden');
+
+                // 載入歷史紀錄並執行一次轉換（若輸入框已有內容）
+                renderHistory();
+                if (inputText.value.trim()) {
+                    convertText();
+                }
+            } catch (error) {
+                console.error('引擎初始化失敗:', error);
+                statusBanner.className = 'rounded-2xl p-4 bg-rose-50 border border-rose-200 text-rose-700 flex items-center gap-3 text-sm font-medium';
+                statusBanner.innerHTML = `
+                    <svg class="w-5 h-5 shrink-0 text-rose-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+                    </svg>
+                    <span>${error.message}</span>
+                `;
+            }
+        }
+
+        /**
+         * 核心轉換函式：繁體 -> 簡體 -> 拼音首字母
+         */
+        function convertText() {
+            const rawText = inputText.value;
+
+            // 控制清除按鈕顯示
+            if (rawText.length > 0) {
+                clearBtn.classList.remove('hidden');
+            } else {
+                clearBtn.classList.add('hidden');
+            }
+
+            // 若輸入為空或引擎尚未就緒，重置畫面
+            if (!rawText.trim() || !isEngineReady) {
+                currentResultString = '';
+                resultOutput.innerHTML = '<span class="text-slate-500 text-xl sm:text-2xl font-medium tracking-normal">等待輸入文字...</span>';
+                copyBtn.disabled = true;
+                breakdownSection.classList.add('hidden');
+                return;
+            }
+
+            try {
+                // 步驟 1：繁體轉大陸簡體
+                const simplified = twToCnConverter(rawText);
+
+                // 步驟 2：使用 pinyin-pro 取得首字母陣列與完整拼音陣列
+                const firstLetters = pinyinPro.pinyin(simplified, {
+                    pattern: 'first',
+                    toneType: 'none',
+                    type: 'array'
+                });
+                const fullPinyins = pinyinPro.pinyin(simplified, {
+                    toneType: 'symbol',
+                    type: 'array'
+                });
+
+                // 讀取使用者選項
+                const useUppercase = optUppercase.checked;
+                const keepAlnum = optKeepAlnum.checked;
+                const addSpace = optAddSpace.checked;
+
+                const resultTokens = [];
+                const pillFragments = [];
+
+                // 逐字處理與過濾
+                const chars = Array.from(simplified);
+                chars.forEach((char, idx) => {
+                    const isChinese = /[\u4e00-\u9fff]/.test(char);
+                    const isAlnum = /[a-zA-Z0-9]/.test(char);
+
+                    if (isChinese) {
+                        // 中文字：取拼音首字母
+                        let initial = firstLetters[idx] || '';
+                        initial = useUppercase ? initial.toUpperCase() : initial.toLowerCase();
+                        if (initial) {
+                            resultTokens.push(initial);
+                            pillFragments.push({
+                                char: char,
+                                pinyin: fullPinyins[idx] || '',
+                                initial: initial,
+                                type: 'zh'
+                            });
+                        }
+                    } else if (isAlnum && keepAlnum) {
+                        // 英文字母與數字：依設定保留
+                        const formatted = useUppercase ? char.toUpperCase() : char.toLowerCase();
+                        resultTokens.push(formatted);
+                        pillFragments.push({
+                            char: char,
+                            pinyin: '保留',
+                            initial: formatted,
+                            type: 'alnum'
+                        });
+                    }
+                    // 標點符號與空白預設略過
+                });
+
+                // 組合最終結果字串
+                currentResultString = resultTokens.join(addSpace ? ' ' : '');
+
+                // 更新結果顯示區
+                if (currentResultString) {
+                    resultOutput.textContent = currentResultString;
+                    copyBtn.disabled = false;
+                } else {
+                    resultOutput.innerHTML = '<span class="text-slate-400 text-lg font-medium tracking-normal">無可轉換的文字或符號</span>';
+                    copyBtn.disabled = true;
+                }
+
+                // 更新簡體與逐字拼音對照區
+                simplifiedOutput.textContent = simplified;
+                renderPinyinPills(pillFragments);
+                breakdownSection.classList.remove('hidden');
+
+                // 延遲 1.5 秒自動儲存至歷史紀錄（避免打字過程中存入不完整字串）
+                clearTimeout(historySaveTimer);
+                if (currentResultString) {
+                    historySaveTimer = setTimeout(() => {
+                        saveToHistory(rawText.trim(), currentResultString);
+                    }, 1500);
+                }
+            } catch (err) {
+                console.error('轉換過程發生錯誤:', err);
+            }
+        }
+
+        /**
+         * 渲染逐字拼音對照標籤
+         */
+        function renderPinyinPills(items) {
+            pinyinPills.innerHTML = '';
+            items.forEach(item => {
+                const pill = document.createElement('div');
+                pill.className = 'inline-flex flex-col items-center px-3 py-1.5 rounded-xl bg-white/10 border border-white/10 min-w-[3.2rem]';
+                pill.innerHTML = `
+                    <span class="text-[11px] font-medium text-indigo-300 leading-tight">${item.pinyin}</span>
+                    <span class="text-base font-bold text-white leading-snug">${item.char}</span>
+                    <span class="text-[10px] font-extrabold text-emerald-300 leading-tight">${item.initial}</span>
+                `;
+                pinyinPills.appendChild(pill);
+            });
+        }
+
+        /**
+         * 複製文字到剪貼簿 (相容 iframe 環境)
+         */
+        function copyToClipboard(text, customToastMsg) {
+            if (!text) return;
+
+            try {
+                const tempInput = document.createElement('textarea');
+                tempInput.value = text;
+                tempInput.style.position = 'fixed';
+                tempInput.style.opacity = '0';
+                document.body.appendChild(tempInput);
+                tempInput.select();
+                document.execCommand('copy');
+                document.body.removeChild(tempInput);
+
+                showToast(customToastMsg || `已複製：${text}`);
+            } catch (err) {
+                console.error('複製失敗:', err);
+                showToast('複製失敗，請手動選取複製');
+            }
+        }
+
+        /**
+         * 顯示底部提示 Toast
+         */
+        let toastTimer = null;
+        function showToast(message) {
+            toastMessage.textContent = message;
+            toast.classList.remove('translate-y-16', 'opacity-0');
+            toast.classList.add('translate-y-0', 'opacity-100');
+
+            clearTimeout(toastTimer);
+            toastTimer = setTimeout(() => {
+                toast.classList.add('translate-y-16', 'opacity-0');
+                toast.classList.remove('translate-y-0', 'opacity-100');
+            }, 2200);
+        }
+
+        /**
+         * 讀取與儲存歷史紀錄 (localStorage)
+         */
+        function getHistory() {
+            try {
+                const data = localStorage.getItem(HISTORY_KEY);
+                return data ? JSON.parse(data) : [];
+            } catch (e) {
+                return [];
+            }
+        }
+
+        function saveToHistory(original, result) {
+            if (!original || !result) return;
+            try {
+                let history = getHistory();
+                // 移除重複的原始文字項目，將最新項目置頂
+                history = history.filter(item => item.original !== original);
+                history.unshift({ original, result, time: Date.now() });
+                if (history.length > MAX_HISTORY) {
+                    history = history.slice(0, MAX_HISTORY);
+                }
+                localStorage.setItem(HISTORY_KEY, JSON.stringify(history));
+                renderHistory();
+            } catch (e) {
+                // 忽略私密瀏覽模式下的儲存限制
+            }
+        }
+
+        function renderHistory() {
+            const history = getHistory();
+            if (history.length === 0) {
+                historySection.classList.add('hidden');
+                return;
+            }
+
+            historySection.classList.remove('hidden');
+            historyList.innerHTML = '';
+
+            history.forEach(item => {
+                const card = document.createElement('div');
+                card.className = 'flex items-center justify-between gap-2 p-3 rounded-2xl bg-slate-50 hover:bg-indigo-50/70 border border-slate-200/70 hover:border-indigo-200 transition-all cursor-pointer group';
+                card.innerHTML = `
+                    <div class="min-w-0 flex-1">
+                        <div class="text-sm font-bold text-slate-700 truncate group-hover:text-indigo-700">${escapeHtml(item.original)}</div>
+                        <div class="text-xs font-extrabold text-indigo-500 tracking-wider truncate">${escapeHtml(item.result)}</div>
+                    </div>
+                    <button type="button" class="history-copy-btn shrink-0 px-2.5 py-1.5 rounded-xl bg-white border border-slate-200 text-xs font-semibold text-slate-600 hover:bg-indigo-600 hover:text-white hover:border-indigo-600 transition-colors" title="直接複製結果">
+                        複製
+                    </button>
+                `;
+
+                // 點擊整張卡片：重新載入到輸入框
+                card.addEventListener('click', (e) => {
+                    if (e.target.closest('.history-copy-btn')) {
+                        copyToClipboard(item.result, `已複製：${item.result}`);
+                        return;
+                    }
+                    inputText.value = item.original;
+                    convertText();
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                });
+
+                historyList.appendChild(card);
+            });
+        }
+
+        function escapeHtml(str) {
+            return str.replace(/[&<>"']/g, m => ({
+                '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+            })[m]);
+        }
+
+        // 綁定互動事件
+        inputText.addEventListener('input', convertText);
+        optUppercase.addEventListener('change', convertText);
+        optKeepAlnum.addEventListener('change', convertText);
+        optAddSpace.addEventListener('change', convertText);
+
+        // 清除按鈕
+        clearBtn.addEventListener('click', () => {
+            inputText.value = '';
+            convertText();
+            inputText.focus();
+        });
+
+        // 範例標籤點擊
+        document.querySelectorAll('.example-chip').forEach(chip => {
+            chip.addEventListener('click', () => {
+                inputText.value = chip.dataset.text;
+                convertText();
+                if (currentResultString) {
+                    saveToHistory(chip.dataset.text, currentResultString);
+                }
+            });
+        });
+
+        // 複製結果按鈕
+        copyBtn.addEventListener('click', () => {
+            if (!currentResultString) return;
+            copyToClipboard(currentResultString);
+            saveToHistory(inputText.value.trim(), currentResultString);
+
+            // 按鈕短暫回饋動畫
+            copyBtnText.textContent = '已複製！';
+            copyBtn.classList.remove('bg-indigo-500', 'hover:bg-indigo-400');
+            copyBtn.classList.add('bg-emerald-500', 'hover:bg-emerald-400');
+            setTimeout(() => {
+                copyBtnText.textContent = '複製結果';
+                copyBtn.classList.add('bg-indigo-500', 'hover:bg-indigo-400');
+                copyBtn.classList.remove('bg-emerald-500', 'hover:bg-emerald-400');
+            }, 1500);
+        });
+
+        // 清除歷史紀錄
+        clearHistoryBtn.addEventListener('click', () => {
+            try {
+                localStorage.removeItem(HISTORY_KEY);
+            } catch (e) {}
+            renderHistory();
+            showToast('已清除所有轉換紀錄');
+        });
+
+        // 網頁載入完成後啟動引擎
+        window.addEventListener('load', initEngines);
+    </script>
+</body>
+</html>
